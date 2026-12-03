@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Diary</title>
+  <style>
+    body { font-family: Georgia, serif; max-width: 680px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    form { border: 1px solid #ccc; padding: 1rem; border-radius: 8px; margin-bottom: 2rem; }
+    input, textarea { width: 100%; box-sizing: border-box; margin: 0.4rem 0 0.8rem; padding: 0.5rem; font-size: 1rem; }
+    textarea { min-height: 120px; }
+    button { padding: 0.5rem 1.2rem; font-size: 1rem; cursor: pointer; }
+    .entry { border-bottom: 1px solid #eee; padding: 1rem 0; }
+    .timestamp { color: #888; font-size: 0.9rem; }
+    .entry p { white-space: pre-wrap; }
+    #status { margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>My Diary</h1>
+
+  <form id="entry-form">
+    <label>Password
+      <input type="password" id="password" required>
+    </label>
+    <label>New entry
+      <textarea id="text" required></textarea>
+    </label>
+    <button type="submit">Save entry</button>
+    <div id="status"></div>
+  </form>
+
+  <div id="entries"></div>
+
+  <script>
+    const form = document.getElementById("entry-form");
+    const status = document.getElementById("status");
+
+    async function loadEntries() {
+      const res = await fetch("entries.json?t=" + Date.now());
+      const entries = await res.json();
+      const container = document.getElementById("entries");
+      container.innerHTML = "";
+      entries.slice().reverse().forEach(entry => {
+        const div = document.createElement("div");
+        div.className = "entry";
+        const time = document.createElement("div");
+        time.className = "timestamp";
+        time.textContent = new Date(entry.timestamp).toLocaleString();
+        const body = document.createElement("p");
+        body.textContent = entry.text;
+        div.append(time, body);
+        container.appendChild(div);
+      });
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      status.textContent = "Saving...";
+      const res = await fetch("/api/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          password: document.getElementById("password").value,
+          text: document.getElementById("text").value
+        })
+      });
+      if (res.ok) {
+        status.textContent = "Saved! The page will show it in about a minute.";
+        document.getElementById("text").value = "";
+      } else {
+        status.textContent = "Could not save: " + (await res.text());
+      }
+    });
+
+    loadEntries();
+  </script>
+</body>
+</html>
