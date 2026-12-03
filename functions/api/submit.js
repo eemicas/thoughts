@@ -1,20 +1,41 @@
+const ALLOWED_ORIGINS = ["https://truefallacies.com", "https://thoughts.pages.dev"];
+
+function corsHeaders(request) {
+  const origin = request.headers.get("Origin");
+  const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+  return {
+    "Access-Control-Allow-Origin": allowed,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type"
+  };
+}
+
+// Browsers send this preflight request before a cross-site POST
+export async function onRequestOptions(context) {
+  return new Response(null, { status: 204, headers: corsHeaders(context.request) });
+}
+
 export async function onRequestPost(context) {
+  const cors = corsHeaders(context.request);
+  const reply = (body, status = 200) =>
+    new Response(body, { status, headers: { ...cors, "Content-Type": "text/plain" } });
+
   const { DIARY_PASSWORD, GITHUB_TOKEN, GITHUB_REPO } = context.env;
 
   let data;
   try {
     data = await context.request.json();
   } catch {
-    return new Response("Invalid request", { status: 400 });
+    return reply("Invalid request", 400);
   }
 
   const { password, text } = data;
 
   if (!password || password !== DIARY_PASSWORD) {
-    return new Response("Wrong password", { status: 401 });
+    return reply("Wrong password", 401);
   }
   if (!text || !text.trim()) {
-    return new Response("The entry is empty", { status: 400 });
+    return reply("The entry is empty", 400);
   }
 
   const url = `https://api.github.com/repos/${GITHUB_REPO}/contents/entries.json`;
@@ -24,21 +45,17 @@ export async function onRequestPost(context) {
     "User-Agent": "diary-site"
   };
 
-  // Read the current entries file from GitHub
   const getRes = await fetch(url, { headers });
   if (!getRes.ok) {
-    return new Response("Could not read the entries file", { status: 500 });
+    return reply("Could not read the entries file", 500);
   }
   const file = await getRes.json();
 
-  // GitHub stores file contents as base64 text, so decode it back to UTF-8
   const bytes = Uint8Array.from(atob(file.content), c => c.charCodeAt(0));
   const entries = JSON.parse(new TextDecoder().decode(bytes));
 
-  // Add the new entry with a server-side timestamp
   entries.push({ timestamp: new Date().toISOString(), text: text.trim() });
 
-  // Encode the updated list back to base64 and save it to GitHub
   const newBytes = new TextEncoder().encode(JSON.stringify(entries, null, 2));
   let binary = "";
   newBytes.forEach(b => { binary += String.fromCharCode(b); });
@@ -53,10 +70,8 @@ export async function onRequestPost(context) {
     })
   });
   if (!putRes.ok) {
-    return new Response("Could not save the entry", { status: 500 });
+    return reply("Could not save the entry", 500);
   }
 
-  return new Response(JSON.stringify({ ok: true }), {
-    headers: { "Content-Type": "application/json" }
-  });
+  return reply(JSON.stringify({ ok: true }));
 }
