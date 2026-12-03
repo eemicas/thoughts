@@ -1,4 +1,5 @@
 const ALLOWED_ORIGINS = ["https://truefallacies.com", "https://thoughts.pages.dev"];
+const PREFIX = "window.DIARY_ENTRIES = ";
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin");
@@ -10,7 +11,6 @@ function corsHeaders(request) {
   };
 }
 
-// Browsers send this preflight request before a cross-site POST
 export async function onRequestOptions(context) {
   return new Response(null, { status: 204, headers: corsHeaders(context.request) });
 }
@@ -38,7 +38,7 @@ export async function onRequestPost(context) {
     return reply("The entry is empty", 400);
   }
 
-  const url = `https://api.github.com/repos/${GITHUB_REPO}/contents/entries.json`;
+  const url = `https://api.github.com/repos/${GITHUB_REPO}/contents/entries.js`;
   const headers = {
     Authorization: `Bearer ${GITHUB_TOKEN}`,
     Accept: "application/vnd.github+json",
@@ -51,12 +51,16 @@ export async function onRequestPost(context) {
   }
   const file = await getRes.json();
 
+  // Decode the current file, strip the JavaScript wrapper, and parse the array
   const bytes = Uint8Array.from(atob(file.content), c => c.charCodeAt(0));
-  const entries = JSON.parse(new TextDecoder().decode(bytes));
+  const current = new TextDecoder().decode(bytes).trim();
+  const entries = JSON.parse(current.slice(PREFIX.length).replace(/;\s*$/, ""));
 
   entries.push({ timestamp: new Date().toISOString(), text: text.trim() });
 
-  const newBytes = new TextEncoder().encode(JSON.stringify(entries, null, 2));
+  // Write the updated array back as JavaScript
+  const output = `${PREFIX}${JSON.stringify(entries, null, 2)};\n`;
+  const newBytes = new TextEncoder().encode(output);
   let binary = "";
   newBytes.forEach(b => { binary += String.fromCharCode(b); });
 
