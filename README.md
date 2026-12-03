@@ -1,0 +1,2 @@
+# thoughts
+my personal entries
